@@ -1,0 +1,11 @@
+target/
+generated/
+*.class
+*.exe
+*.log
+
+.idea/
+.vscode/
+
+error.txt
+out.txt

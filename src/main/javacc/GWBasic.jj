@@ -1,0 +1,534 @@
+options {
+    STATIC = false;
+}
+
+PARSER_BEGIN(GWBasic)
+
+package de.hft_stuttgart.cpl;
+
+import de.hft_stuttgart.cpl.ast.*;
+import de.hft_stuttgart.cpl.ast.expr.*;
+import java.util.ArrayList;
+import java.util.List;
+
+public class GWBasic {
+
+    ProgramNode program =
+        new ProgramNode();
+
+    public ProgramNode getProgram() {
+        return program;
+    }
+}
+
+PARSER_END(GWBasic)
+
+TOKEN :
+{
+      < PRINT : "PRINT" >
+|     < LET : "LET" >
+|     < IF : "IF" >
+|     < THEN : "THEN" >
+|     < INPUT : "INPUT" >
+|     < END : "END" >
+|     < GOTO : "GOTO" >
+|     < FOR : "FOR" >
+|     < TO : "TO" >
+|     < NEXT : "NEXT" >
+|     < STEP : "STEP" >
+|     < WHILE : "WHILE" >
+|     < WEND : "WEND" >
+
+|     < LE : "<=" >
+|     < GE : ">=" >
+|     < NEQUAL : "<>" >
+|     < LT : "<" >
+|     < GT : ">" >
+|     < EQUAL : "=" >
+
+|     < PLUS : "+" >
+|     < MINUS : "-" >
+|     < TIMES : "*" >
+|     < DIVIDE : "/" >
+
+|     < OPAREN : "(" >
+|     < CPAREN : ")" >
+
+|     < NUMBER : (["0"-"9"])+ >
+
+|     < NAME :
+            ["A"-"Z","a"-"z"]
+            (
+                ["A"-"Z","a"-"z","0"-"9"]
+            )*
+      >
+}
+
+SKIP :
+{
+      " "
+|     "\t"
+|     "\r"
+|     "\n"
+}
+
+void parse() :
+{
+    LineNode line;
+}
+{
+    (
+        line=line()
+        {
+            program.addLine(line);
+        }
+    )*
+
+    <EOF>
+}
+
+LineNode line() :
+{
+    Token lineNumber;
+    StatementNode stmt;
+}
+{
+    lineNumber=<NUMBER>
+    stmt=stmt()
+
+    {
+        return new LineNode(
+            Integer.parseInt(
+                lineNumber.image
+            ),
+            stmt
+        );
+    }
+}
+
+StatementNode stmt() :
+{
+    StatementNode stmt;
+}
+{
+      stmt=letStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=printStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=whileStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=ifStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=inputStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=endStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=gotoStmt()
+      {
+          return stmt;
+      }
+
+|     stmt=forStmt()
+      {
+          return stmt;
+      }
+}
+
+StatementNode letStmt() :
+{
+    Token id;
+    ExpressionNode expr;
+}
+{
+    <LET>
+    id=<NAME>
+    <EQUAL>
+    expr=expr()
+
+    {
+        return new LetNode(
+            id.image,
+            expr
+        );
+    }
+}
+
+StatementNode printStmt() :
+{
+    ExpressionNode expr;
+}
+{
+    <PRINT>
+    expr=expr()
+
+    {
+        return new PrintNode(expr);
+    }
+}
+
+StatementNode ifStmt() :
+{
+    ExpressionNode condition;
+    StatementNode body;
+}
+{
+    <IF>
+    condition=comparisonExpr()
+    [ <THEN> ]
+    body=stmt()
+
+    {
+        return new IfNode(
+            condition,
+            body
+        );
+    }
+}
+
+StatementNode inputStmt() :
+{
+    Token id;
+}
+{
+    <INPUT>
+    id=<NAME>
+
+    {
+        return new InputNode(
+            id.image
+        );
+    }
+}
+
+StatementNode endStmt() :
+{}
+{
+    <END>
+
+    {
+        return new EndNode();
+    }
+}
+
+StatementNode gotoStmt() :
+{
+    Token lineNumber;
+}
+{
+    <GOTO>
+    lineNumber=<NUMBER>
+
+    {
+        return new GotoNode(
+            Integer.parseInt(
+                lineNumber.image
+            )
+        );
+    }
+}
+
+StatementNode whileStmt() :
+{
+    ExpressionNode condition;
+
+    LineNode line;
+
+    ArrayList body =
+        new ArrayList();
+}
+{
+    <WHILE>
+
+    condition=comparisonExpr()
+
+    (
+        LOOKAHEAD(2)
+        line=line()
+        {
+            body.add(line);
+        }
+    )*
+
+    <NUMBER>
+    <WEND>
+
+    {
+        return new WhileNode(
+            condition,
+            body
+        );
+    }
+}
+
+StatementNode forStmt() :
+{
+    Token id;
+    ExpressionNode start;
+    ExpressionNode end;
+    ExpressionNode step = null;
+
+    LineNode line;
+
+    ArrayList body =
+        new ArrayList();
+}
+{
+    <FOR>
+    id=<NAME>
+    <EQUAL>
+    start=expr()
+    <TO>
+    end=expr()
+    [
+        <STEP>
+        step=expr()
+    ]
+
+    (
+        LOOKAHEAD(2)
+        line=line()
+        {
+            body.add(line);
+        }
+    )*
+
+    <NUMBER>
+    <NEXT>
+    [
+        <NAME>
+    ]
+
+    {
+        return new ForNode(
+            id.image,
+            start,
+            end,
+            step,
+            body
+        );
+    }
+}
+
+ExpressionNode comparisonExpr() :
+{
+    ExpressionNode left;
+    ExpressionNode right;
+}
+{
+    left=expr()
+
+    (
+        <EQUAL>
+        right=expr()
+        {
+            left =
+                new ComparisonExpressionNode(
+                    left,
+                    "=",
+                    right
+                );
+        }
+
+      |
+
+        <NEQUAL>
+        right=expr()
+        {
+            left =
+                new ComparisonExpressionNode(
+                    left,
+                    "<>",
+                    right
+                );
+        }
+
+      |
+
+        <LT>
+        right=expr()
+        {
+            left =
+                new ComparisonExpressionNode(
+                    left,
+                    "<",
+                    right
+                );
+        }
+
+      |
+
+        <GT>
+        right=expr()
+        {
+            left =
+                new ComparisonExpressionNode(
+                    left,
+                    ">",
+                    right
+                );
+        }
+
+      |
+
+        <LE>
+        right=expr()
+        {
+            left =
+                new ComparisonExpressionNode(
+                    left,
+                    "<=",
+                    right
+                );
+        }
+
+      |
+
+        <GE>
+        right=expr()
+        {
+            left =
+                new ComparisonExpressionNode(
+                    left,
+                    ">=",
+                    right
+                );
+        }
+
+    )*
+
+    {
+        return left;
+    }
+}
+
+ExpressionNode expr() :
+{
+    ExpressionNode left;
+    ExpressionNode right;
+}
+{
+    left=term()
+
+    (
+        <PLUS>
+        right=term()
+        {
+            left =
+                new BinaryExpressionNode(
+                    left,
+                    "+",
+                    right
+                );
+        }
+
+      |
+
+        <MINUS>
+        right=term()
+        {
+            left =
+                new BinaryExpressionNode(
+                    left,
+                    "-",
+                    right
+                );
+        }
+
+    )*
+
+    {
+        return left;
+    }
+}
+
+ExpressionNode term() :
+{
+    ExpressionNode left;
+    ExpressionNode right;
+}
+{
+    left=factor()
+
+    (
+        <TIMES>
+        right=factor()
+        {
+            left =
+                new BinaryExpressionNode(
+                    left,
+                    "*",
+                    right
+                );
+        }
+
+      |
+
+        <DIVIDE>
+        right=factor()
+        {
+            left =
+                new BinaryExpressionNode(
+                    left,
+                    "/",
+                    right
+                );
+        }
+
+    )*
+
+    {
+        return left;
+    }
+}
+
+ExpressionNode factor() :
+{
+    Token t;
+    ExpressionNode expr;
+}
+{
+      t=<NUMBER>
+      {
+          return new NumberNode(
+              Integer.parseInt(
+                  t.image
+              )
+          );
+      }
+
+    |
+
+      t=<NAME>
+      {
+          return new VariableNode(
+              t.image
+          );
+      }
+
+    |
+
+      <OPAREN>
+      expr=expr()
+      <CPAREN>
+      {
+          return expr;
+      }
+}
