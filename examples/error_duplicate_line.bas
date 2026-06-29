@@ -1,0 +1,2 @@
+10 LET A = 1
+10 PRINT A

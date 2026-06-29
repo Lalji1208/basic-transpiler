@@ -8,27 +8,53 @@ import java.nio.file.Path;
 
 import de.hft_stuttgart.cpl.ast.ProgramNode;
 import de.hft_stuttgart.cpl.codegen.CGenerator;
+import de.hft_stuttgart.cpl.errors.RuntimeErrorException;
+import de.hft_stuttgart.cpl.errors.ValidationException;
+import de.hft_stuttgart.cpl.interpreter.ASTInterpreter;
+import de.hft_stuttgart.cpl.validation.ProgramValidator;
 
 public class App {
 
         public static void main(String[] args) {
 
+                String inputFile = args.length > 0
+                                ? args[0]
+                                : "examples/test.bas";
+
+                boolean runInterpreter = args.length > 1
+                                && "--interpret".equals(args[1]);
+
                 try {
 
-                        // Parse BASIC file
                         GWBasic parser = new GWBasic(
-                                        new FileInputStream("examples/test_goto.bas"));
+                                        new FileInputStream(inputFile));
 
                         parser.parse();
 
                         ProgramNode program = parser.getProgram();
 
-                        // Generate C code
+                        ProgramValidator validator = new ProgramValidator();
+
+                        validator.validate(program);
+
+                        System.out.println("Validation passed.");
+
+                        if (runInterpreter) {
+
+                                System.out.println();
+                                System.out.println("=== Interpreter output ===");
+
+                                ASTInterpreter interpreter = new ASTInterpreter();
+
+                                interpreter.execute(program);
+
+                                return;
+                        }
+
                         CGenerator generator = new CGenerator();
 
                         String cCode = generator.generate(program);
 
-                        // Create output paths
                         Path outputPath = Path.of(
                                         "generated",
                                         "output.c").toAbsolutePath();
@@ -44,22 +70,12 @@ public class App {
                         System.out.println("C code written to:");
                         System.out.println(outputPath);
 
-                        System.out.println();
-                        System.out.println("=== DEBUG INFO ===");
-                        System.out.println("Working directory: "
-                                        + System.getProperty("user.dir"));
-                        System.out.println("output.c exists: "
-                                        + Files.exists(outputPath));
-                        System.out.println();
+                        String gccCommand = "gcc \""
+                                        + outputPath.toString().replace("\\", "/")
+                                        + "\" -o \""
+                                        + exePath.toString().replace("\\", "/")
+                                        + "\"";
 
-                        // Build GCC command using absolute paths
-                        String gccCommand = "gcc \"" +
-                                        outputPath.toString().replace("\\", "/") +
-                                        "\" -o \"" +
-                                        exePath.toString().replace("\\", "/") +
-                                        "\"";
-
-                        // Run GCC inside MSYS2 UCRT64 environment
                         ProcessBuilder pb = new ProcessBuilder(
                                         "C:\\msys64\\usr\\bin\\env.exe",
                                         "MSYSTEM=UCRT64",
@@ -70,13 +86,8 @@ public class App {
 
                         pb.redirectErrorStream(true);
 
-                        System.out.println("Running GCC:");
-                        System.out.println(pb.command());
                         System.out.println();
-
-                        System.out.println("GCC command:");
-                        System.out.println(gccCommand);
-                        System.out.println();
+                        System.out.println("Running GCC...");
 
                         Process process = pb.start();
 
@@ -93,8 +104,14 @@ public class App {
 
                         int result = process.waitFor();
 
-                        System.out.println();
                         System.out.println("GCC exit code = " + result);
+
+                        if (result != 0) {
+
+                                System.err.println();
+                                System.err.println("C compilation failed.");
+                                System.exit(1);
+                        }
 
                         if (Files.exists(exePath)) {
 
@@ -105,24 +122,29 @@ public class App {
 
                         } else {
 
-                                System.out.println();
-                                System.out.println("FAILED!");
-                                System.out.println("output.exe was not created");
-
-                                if (!Files.exists(outputPath)) {
-                                        System.out.println("output.c does not exist!");
-                                }
-
-                                if (!Files.exists(exePath)) {
-                                        System.out.println("output.exe does not exist!");
-                                }
+                                System.err.println();
+                                System.err.println("FAILED: output.exe was not created");
+                                System.exit(1);
                         }
+
+                } catch (ValidationException e) {
+
+                        System.err.println();
+                        System.err.println(e.getMessage());
+                        System.exit(1);
+
+                } catch (RuntimeErrorException e) {
+
+                        System.err.println();
+                        System.err.println(e.getMessage());
+                        System.exit(1);
 
                 } catch (Exception e) {
 
                         System.err.println();
                         System.err.println("ERROR:");
                         e.printStackTrace();
+                        System.exit(1);
                 }
         }
 }

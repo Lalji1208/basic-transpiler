@@ -17,7 +17,10 @@ C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\ast\S
 C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\ast\WhileNode.java
 C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\codegen\CGenerator.java
 C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\codegen\CodeWriter.java
+C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\errors\RuntimeErrorException.java
+C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\errors\ValidationException.java
 C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\interpreter\ASTInterpreter.java
+C:\Users\lalji\Desktop\basic-transpiler\src\main\java\de\hft_stuttgart\cpl\validation\ProgramValidator.java
 C:\Users\lalji\Desktop\basic-transpiler\target\generated-sources\javacc\de\hft_stuttgart\cpl\GWBasic.java
 C:\Users\lalji\Desktop\basic-transpiler\target\generated-sources\javacc\de\hft_stuttgart\cpl\GWBasicConstants.java
 C:\Users\lalji\Desktop\basic-transpiler\target\generated-sources\javacc\de\hft_stuttgart\cpl\GWBasicTokenManager.java

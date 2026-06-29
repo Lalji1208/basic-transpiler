@@ -16,6 +16,12 @@ public class CGenerator {
         CodeWriter out = new CodeWriter();
 
         out.writeln("#include <stdio.h>");
+        out.writeln("#include <stdlib.h>");
+        out.writeln("");
+        out.writeln("static void runtime_error(int line, const char *message) {");
+        out.writeln("    fprintf(stderr, \"Runtime error at line %d: %s\\n\", line, message);");
+        out.writeln("    exit(1);");
+        out.writeln("}");
         out.writeln("");
 
         out.writeln("int main() {");
@@ -25,8 +31,8 @@ public class CGenerator {
 
         for (String variable : variables) {
 
-            out.writeln(
-                    "int " + variable + ";");
+            out.writeln("int " + variable + " = 0;");
+            out.writeln("int " + variable + "_defined = 0;");
         }
 
         if (!variables.isEmpty()) {
@@ -42,6 +48,7 @@ public class CGenerator {
 
             generateStatement(
                     line.getStatement(),
+                    line.getLineNumber(),
                     out);
         }
 
@@ -147,6 +154,7 @@ public class CGenerator {
 
     private void generateStatement(
             StatementNode stmt,
+            int lineNumber,
             CodeWriter out) {
 
         if (stmt instanceof LetNode letNode) {
@@ -155,8 +163,13 @@ public class CGenerator {
                     letNode.getVariableName()
                             + " = "
                             + generateExpression(
-                                    letNode.getExpression())
+                                    letNode.getExpression(),
+                                    lineNumber)
                             + ";");
+
+            out.writeln(
+                    letNode.getVariableName()
+                            + "_defined = 1;");
         }
 
         else if (stmt instanceof PrintNode printNode) {
@@ -164,7 +177,8 @@ public class CGenerator {
             out.writeln(
                     "printf(\"%d\\n\", "
                             + generateExpression(
-                                    printNode.getExpression())
+                                    printNode.getExpression(),
+                                    lineNumber)
                             + ");");
         }
 
@@ -173,7 +187,8 @@ public class CGenerator {
             out.writeln(
                     "while ("
                             + generateExpression(
-                                    whileNode.getCondition())
+                                    whileNode.getCondition(),
+                                    lineNumber)
                             + ") {");
 
             out.indent();
@@ -182,6 +197,7 @@ public class CGenerator {
 
                 generateStatement(
                         line.getStatement(),
+                        line.getLineNumber(),
                         out);
             }
 
@@ -195,13 +211,15 @@ public class CGenerator {
             out.writeln(
                     "if ("
                             + generateExpression(
-                                    ifNode.getCondition())
+                                    ifNode.getCondition(),
+                                    lineNumber)
                             + ") {");
 
             out.indent();
 
             generateStatement(
                     ifNode.getStatement(),
+                    lineNumber,
                     out);
 
             out.unindent();
@@ -211,10 +229,25 @@ public class CGenerator {
 
         else if (stmt instanceof InputNode inputNode) {
 
+            String variable = inputNode.getVariableName();
+
             out.writeln(
-                    "scanf(\"%d\", &"
-                            + inputNode.getVariableName()
-                            + ");");
+                    "if (scanf(\"%d\", &"
+                            + variable
+                            + ") != 1) {");
+
+            out.indent();
+
+            out.writeln(
+                    "runtime_error("
+                            + lineNumber
+                            + ", \"INPUT expects an integer value\");");
+
+            out.unindent();
+
+            out.writeln("}");
+
+            out.writeln(variable + "_defined = 1;");
         }
 
         else if (stmt instanceof EndNode) {
@@ -235,15 +268,27 @@ public class CGenerator {
             String variable = forNode.getVariableName();
 
             String start = generateExpression(
-                    forNode.getStart());
+                    forNode.getStart(),
+                    lineNumber);
 
             String end = generateExpression(
-                    forNode.getEnd());
+                    forNode.getEnd(),
+                    lineNumber);
 
             String step = forNode.getStep() == null
                     ? "1"
                     : generateExpression(
-                            forNode.getStep());
+                            forNode.getStep(),
+                            lineNumber);
+
+            if (forNode.getStep() instanceof NumberNode stepNode
+                    && stepNode.getValue() == 0) {
+
+                out.writeln(
+                        "runtime_error("
+                                + lineNumber
+                                + ", \"FOR step cannot be zero\");");
+            }
 
             String condition = usesDescendingStep(forNode.getStep())
                     ? variable + " >= " + end
@@ -264,10 +309,13 @@ public class CGenerator {
 
             out.indent();
 
+            out.writeln(variable + "_defined = 1;");
+
             for (LineNode line : forNode.getBody()) {
 
                 generateStatement(
                         line.getStatement(),
+                        line.getLineNumber(),
                         out);
             }
 
@@ -278,7 +326,8 @@ public class CGenerator {
     }
 
     private String generateExpression(
-            ExpressionNode expr) {
+            ExpressionNode expr,
+            int lineNumber) {
 
         if (expr instanceof NumberNode n) {
 
@@ -288,19 +337,47 @@ public class CGenerator {
 
         if (expr instanceof VariableNode v) {
 
-            return v.getName();
+            String name = v.getName();
+
+            return "((" + name + "_defined) ? " + name
+                    + " : (runtime_error("
+                    + lineNumber
+                    + ", \"Undefined variable '"
+                    + name
+                    + "'\"), 0))";
         }
 
         if (expr instanceof BinaryExpressionNode b) {
 
+            if ("/".equals(b.getOperator())) {
+
+                String right = generateExpression(
+                        b.getRight(),
+                        lineNumber);
+
+                return "(("
+                        + right
+                        + " == 0) ? (runtime_error("
+                        + lineNumber
+                        + ", \"Division by zero\"), 0) : ("
+                        + generateExpression(
+                                b.getLeft(),
+                                lineNumber)
+                        + " / "
+                        + right
+                        + "))";
+            }
+
             return "("
                     + generateExpression(
-                            b.getLeft())
+                            b.getLeft(),
+                            lineNumber)
                     + " "
                     + b.getOperator()
                     + " "
                     + generateExpression(
-                            b.getRight())
+                            b.getRight(),
+                            lineNumber)
                     + ")";
         }
 
@@ -308,13 +385,15 @@ public class CGenerator {
 
             return "("
                     + generateExpression(
-                            c.getLeft())
+                            c.getLeft(),
+                            lineNumber)
                     + " "
                     + mapComparisonOperator(
                             c.getOperator())
                     + " "
                     + generateExpression(
-                            c.getRight())
+                            c.getRight(),
+                            lineNumber)
                     + ")";
         }
 
